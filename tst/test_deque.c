@@ -527,6 +527,29 @@ static void test_add_all(int big_arr_size)
     free(big_array);
 }
 
+static void test_add_all_at_block_boundary(void)
+{
+    int i;
+    int get;
+    int extra[] = {-1, -2, -3};
+    deque me = deque_init(sizeof(int));
+    /* 4096 / sizeof(int) elements fill exactly one block */
+    for (i = 0; i < 1024; i++) {
+        assert(deque_push_back(me, &i) == BK_OK);
+    }
+    assert(deque_add_all(me, extra, 3) == BK_OK);
+    assert(deque_size(me) == 1027);
+    for (i = 0; i < 1024; i++) {
+        assert(deque_get_at(&get, me, i) == BK_OK);
+        assert(get == i);
+    }
+    for (i = 0; i < 3; i++) {
+        assert(deque_get_at(&get, me, 1024 + i) == BK_OK);
+        assert(get == extra[i]);
+    }
+    assert(!deque_destroy(me));
+}
+
 static void test_add_all_failure(void)
 {
     const size_t big_arr_size = 2000;
@@ -671,6 +694,7 @@ void test_deque(void)
         test_add_all(i);
     }
     test_add_all_failure();
+    test_add_all_at_block_boundary();
     test_block_reuse_forwards();
     test_block_reuse_backwards();
     test_trim_both_sides();

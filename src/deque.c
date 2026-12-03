@@ -210,24 +210,21 @@ void deque_copy_to_array(void *const arr, deque me)
  */
 bk_err deque_add_all(deque me, void *const arr, const size_t size)
 {
-    const size_t block_index = me->end_index / me->block_size;
-    const size_t inner_index = me->end_index % me->block_size;
-    const size_t first_block_space = me->block_size - inner_index;
-    const size_t remaining_space = size - first_block_space;
-    const size_t available_blocks = me->block_count - (block_index + 1);
-    const size_t needed_blocks = 1 + remaining_space / me->block_size;
-    size_t offset;
+    size_t last_block;
+    size_t block_index;
+    size_t inner_index;
+    size_t copied = 0;
     size_t i;
-    if (size <= first_block_space) {
-        memcpy(me->data[block_index] + inner_index * me->data_size, arr,
-               size * me->data_size);
-        me->end_index += size;
+    if (size == 0) {
         return BK_OK;
     }
-    if (available_blocks < needed_blocks) {
+    if (size > ((size_t) -1) - me->end_index) {
+        return -BK_ERANGE;
+    }
+    last_block = (me->end_index + size - 1) / me->block_size;
+    if (last_block >= me->block_count) {
         const size_t block_limit = ((size_t) -1) / me->block_size;
-        const size_t appended_blocks = needed_blocks - available_blocks;
-        const size_t new_block_count = me->block_count + appended_blocks;
+        const size_t new_block_count = last_block + 1;
         char **temp;
         if (new_block_count > block_limit) {
             return -BK_ERANGE;
@@ -239,22 +236,26 @@ bk_err deque_add_all(deque me, void *const arr, const size_t size)
         me->data = temp;
         me->block_count = new_block_count;
     }
-    for (i = me->alloc_block_end + 1; i <= block_index + needed_blocks; i++) {
+    for (i = me->alloc_block_end + 1; i <= last_block; i++) {
         me->data[i] = malloc(me->block_size * me->data_size);
         if (!me->data[i]) {
             return -BK_ENOMEM;
         }
         me->alloc_block_end++;
     }
-    offset = first_block_space * me->data_size;
-    memcpy(me->data[block_index] + inner_index * me->data_size, arr, offset);
-    for (i = 1; i < needed_blocks; i++) {
-        memcpy(me->data[block_index + i], (char *) arr + offset,
-               me->block_size * me->data_size);
-        offset += me->block_size * me->data_size;
+    block_index = me->end_index / me->block_size;
+    inner_index = me->end_index % me->block_size;
+    while (copied < size) {
+        size_t space = me->block_size - inner_index;
+        if (space > size - copied) {
+            space = size - copied;
+        }
+        memcpy(me->data[block_index] + inner_index * me->data_size,
+               (char *) arr + copied * me->data_size, space * me->data_size);
+        copied += space;
+        block_index++;
+        inner_index = 0;
     }
-    memcpy(me->data[block_index + needed_blocks], (char *) arr + offset,
-           (remaining_space % me->block_size) * me->data_size);
     me->end_index += size;
     return BK_OK;
 }
